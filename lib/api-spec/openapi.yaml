@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: BlastRadius security audit API
+servers:
+  - url: /api
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+  /audits:
+    get:
+      operationId: listAudits
+      responses:
+        "200":
+          description: Browser-owned audit history, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Audit" }
+    post:
+      operationId: createAudit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuditInput" }
+      responses:
+        "202":
+          description: Audit accepted; connect to SSE for snapshots
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Audit" }
+  /audits/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getAudit
+      responses:
+        "200":
+          description: Shareable report with steps and checklist
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Audit" }
+  /audits/{id}/events:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: streamAudit
+      description: EventSource endpoint. Named snapshot events carry a full Audit JSON; terminal status closes the stream.
+      responses:
+        "200":
+          description: Live event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /audits/{id}/checklist/{itemId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateChecklistItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChecklistUpdate" }
+      responses:
+        "200":
+          description: Persisted checklist item
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChecklistItem" }
+  /samples:
+    get:
+      operationId: getSamples
+      responses:
+        "200":
+          description: Runnable real scan inputs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Sample" }
+  /summary:
+    get:
+      operationId: getSummary
+      responses:
+        "200":
+          description: Browser-owned audit aggregate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+    AuditInput:
+      type: object
+      required: [source_type]
+      properties:
+        source_type: { type: string, enum: [github, manifest] }
+        url: { type: string, maxLength: 500 }
+        manifest: { type: string, maxLength: 200000 }
+        manifest_type: { type: string, enum: [package.json, requirements.txt] }
+        changed_files: { type: string, maxLength: 30000 }
+        token: { type: string, maxLength: 500 }
+        failure_mode: { type: string, enum: [none, github429, osvTimeout, private404] }
+    ChecklistUpdate:
+      type: object
+      required: [is_completed]
+      properties:
+        is_completed: { type: boolean }
+    ChecklistItem:
+      type: object
+      required: [id, audit_id, severity, title, is_completed]
+      properties:
+        id: { type: string }
+        audit_id: { type: string }
+        severity: { type: string }
+        title: { type: string }
+        is_completed: { type: boolean }
+    RunStep:
+      type: object
+      required: [id, audit_id, step_number, name, layer, status, duration_ms, summary, detail_json]
+      properties:
+        id: { type: string }
+        audit_id: { type: string }
+        step_number: { type: integer }
+        name: { type: string }
+        layer: { type: string }
+        status: { type: string, enum: [pending, running, succeeded, recovered, failed] }
+        duration_ms: { type: number }
+        summary: { type: string }
+        detail_json: { type: object, additionalProperties: true }
+    Finding:
+      type: object
+      required: [id, type, severity, title, description]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [vulnerability, unpinned, risky_file, coverage] }
+        severity: { type: string }
+        title: { type: string }
+        description: { type: string }
+        package_name: { type: string }
+        version: { type: string }
+        advisory_id: { type: string }
+        url: { type: string }
+    Audit:
+      type: object
+      required: [id, target_name, source_type, blast_score, status, total_duration_ms, findings_json, created_at, steps, checklist, package_count, coverage, failure_mode]
+      properties:
+        id: { type: string }
+        target_name: { type: string }
+        source_type: { type: string }
+        blast_score: { type: number }
+        status: { type: string, enum: [running, succeeded, recovered, failed] }
+        total_duration_ms: { type: number }
+        findings_json:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        created_at: { type: string }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/RunStep" }
+        checklist:
+          type: array
+          items: { $ref: "#/components/schemas/ChecklistItem" }
+        package_count: { type: integer }
+        coverage: { type: string }
+        failure_mode: { type: string }
+        error: { type: [string, "null"] }
+    Sample:
+      type: object
+      required: [id, name, description, input]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        input: { $ref: "#/components/schemas/AuditInput" }
+    Summary:
+      type: object
+      required: [total_audits, total_findings, completed_items, average_duration_ms]
+      properties:
+        total_audits: { type: integer }
+        total_findings: { type: integer }
+        completed_items: { type: integer }
+        average_duration_ms: { type: number }

@@ -1,0 +1,41 @@
+First, share your step-by-step plan and wait for my approval before writing any code.
+
+Build a full-stack developer productivity web app called BlastRadius that audits a GitHub repo, PR, or pasted dependency manifest (package.json or requirements.txt) for known CVEs, unpinned dependencies, and risky file changes—and turns the findings into a saved, checkable merge-readiness checklist.
+
+Inputs & Private Repo Support:
+- Support three input modes:
+  1. Public GitHub Repo or PR URL (e.g., https://github.com/expressjs/express)
+  2. Paste package.json / requirements.txt (+ optional changed file paths) for private repos without sharing source code
+  3. Optional read-only GitHub token used in-memory for that single request only (never saved to the database or logs)
+- Include 2 one-click sample buttons (one small manifest/repo and one larger repo) so visitors can test immediately and compare real timings.
+
+Backend, Real External APIs & Persistence:
+- Use a backend server with a persistent database (PostgreSQL or SQLite) storing:
+  - `audits` (id, target_name, source_type, blast_score, status, total_duration_ms, findings_json, created_at)
+  - `checklist_items` (id, audit_id, severity, title, is_completed) — toggling a checkbox must persist across page refreshes and across devices
+  - `run_steps` (id, audit_id, step_number, name, layer, status, duration_ms, summary, detail_json)
+- Use real external APIs: GitHub REST API for repo/PR/manifest data, and Google's free https://api.osv.dev/v1/querybatch API for live CVE lookups.
+- Stream real-time step progress from the server to the browser using Server-Sent Events (SSE). Never add artificial delays; record actual server millisecond timings (performance.now()).
+
+Live "How it works" Diagram & Replay:
+- Render a clean, high-contrast swimlane diagram with 4 layers: Page, Server, Database, and Outside Service, mapping these exact 7 steps:
+  01 Validate Input (Page -> Server)
+  02 Create Audit Run (Server -> Database)
+  03 Fetch Manifest & Diff (Server -> Outside Service)
+  04 Scan Vulnerabilities (Server -> Outside Service)
+  05 Score Blast Radius (Server)
+  06 Save Report & Steps (Server -> Database)
+  07 Render & Enable Replay (Server -> Page)
+- Each box must display step number, name, status (running, succeeded, recovered, failed), real duration in ms, and a concrete summary of what it actually did (e.g., "Scanned 24 packages: 2 CVEs found").
+- Clicking any step box opens a detail panel showing the data/metadata that step received and produced.
+- Add a "Replay Last Run" button with 0.5x and 1x speed controls that animates the stored run_steps sequentially, plus a Run History list to inspect and replay past audits.
+
+Failure Handling & Failure Lab:
+- Never lose user input on error.
+- On GitHub 403/429 or timeout: retry once with backoff, then fall back to raw.githubusercontent.com and mark Step 03 as "recovered".
+- On GitHub 404 (private/missing): mark Step 03 as "failed", keep the typed URL in the input box, and show an inline prompt to enter a temporary token or paste package.json.
+- On OSV.dev timeout/503: retry once, then fall back to local static dependency checks (unpinned * or ^ versions, risky file paths like auth/, migrations/, .env, lockfiles) and mark Step 04 as "recovered".
+- Include a subtle Failure Lab selector (None, Simulate GitHub 429, Simulate OSV Timeout, Simulate Private 404) so visitors can watch recovery live.
+
+UI:
+- Clean, developer-focused dashboard where the swimlane diagram stacks vertically and stays readable on mobile screens.

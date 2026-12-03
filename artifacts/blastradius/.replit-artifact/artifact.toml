@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "BlastRadius"
+description = "Live GitHub and dependency security audits with an observable seven-step pipeline, persistent merge-readiness checklists, and run replay."
+version = "1.0.0"
+id = "artifacts/blastradius"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23050
+
+[services.development]
+run = "pnpm --filter @workspace/blastradius run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/blastradius", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/blastradius/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23050"
+BASE_PATH = "/"
